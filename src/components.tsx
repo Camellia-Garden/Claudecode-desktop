@@ -80,13 +80,13 @@ export function Modal({
   closeRef.current = onClose;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
-    const first = ref.current?.querySelector<HTMLElement>('input,textarea,button');
+    const first = ref.current?.querySelector<HTMLElement>('input,textarea,select,button');
     first?.focus();
     const handle = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeRef.current();
       if (event.key === 'Tab') {
         const nodes = ref.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled),textarea:not(:disabled),[tabindex="0"]',
+          'button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]',
         );
         if (!nodes?.length) return;
         const first = nodes[0],

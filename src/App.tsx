@@ -44,7 +44,10 @@ import type {
   SessionSummary,
   Theme,
   PermissionMode,
+  ModelSelection,
 } from '../shared/types';
+import { effortLabels } from '../shared/models';
+import { ModelPicker } from './ModelPicker';
 import { Brand, IconButton, Message, Modal, PermissionCard } from './components';
 import {
   HistoryModal,
@@ -77,7 +80,7 @@ export function App() {
   const [permissions, setPermissions] = useState<PermissionRequest[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [modal, setModal] = useState<
-    'project' | 'search' | 'reference' | 'history' | 'settings' | 'rename' | null
+    'project' | 'search' | 'reference' | 'history' | 'settings' | 'rename' | 'model' | null
   >(null);
   const [sidebar, setSidebar] = useState(true);
   const [notes, setNotes] = useState(false);
@@ -256,7 +259,13 @@ export function App() {
   }, [draft.text]);
 
   const submit = async () => {
-    if (!draft.text.trim() || active || sending || loadingSession) return;
+    if (sending || loadingSession) return;
+    if (draft.text.trim() === '/model') {
+      setModal(project ? 'model' : 'project');
+      updateDraft({ text: '' });
+      return;
+    }
+    if (!draft.text.trim() || active) return;
     if (!project) {
       setModal('project');
       return;
@@ -289,6 +298,20 @@ export function App() {
       setSending(false);
       inputRef.current?.focus();
     }
+  };
+
+  const selectModel = async (selection: ModelSelection) => {
+    if (!project) return;
+    let target = session;
+    if (!target) {
+      target = await window.desktop.newSession(project.id);
+      activeId.current = target.id;
+      setSession(target);
+      setDrafts((previous) => ({ ...previous, [target!.id]: draft, [draftKey]: emptyDraft }));
+      localStorage.setItem('cw:lastSession', target.id);
+    }
+    await window.desktop.selectModel(target.id, selection);
+    notify('模型选择已保存，从下一条消息生效');
   };
 
   const updateSession = async (
@@ -865,18 +888,26 @@ export function App() {
                         <option value="bypassPermissions">完全访问</option>
                       </select>
                     </label>
-                    <span
-                      className="model-label"
-                      title={
-                        session?.model
-                          ? '这是最近一轮实际返回的模型；下一轮由当前本机配置决定'
-                          : '使用本机 Claude Code 配置'
-                      }
+                    <button
+                      className="model-label model-switch"
+                      aria-label="查看与切换模型"
+                      disabled={!project || loadingSession || sending}
+                      onClick={() => setModal('model')}
+                      title={`下一轮：${session?.modelSelection?.model || '跟随本机配置'}${session?.modelSelection?.effort ? ` · ${effortLabels[session.modelSelection.effort]}` : ''}\n${session?.model ? `${active ? '本轮' : '上轮'}实际：${session.model}` : '查看与切换模型'}`}
                     >
                       <Terminal size={13} />
-                      {session?.model ? `${active ? '' : '上轮：'}${session.model}` : '本机配置'}
-                      <span className="model-dot" />
-                    </span>
+                      <span>
+                        {session?.modelSelection?.model ||
+                          data?.config.configuredModel ||
+                          (session?.model
+                            ? `${active ? '本轮' : '上轮'}：${session.model}`
+                            : '本机配置')}
+                        {session?.modelSelection?.effort
+                          ? ` · ${effortLabels[session.modelSelection.effort]}`
+                          : ''}
+                      </span>
+                      <ChevronDown size={12} />
+                    </button>
                   </div>
                   <div className="send-tools">
                     <span className="enter-hint">{active ? '正在执行' : 'Enter 发送'}</span>
@@ -1001,6 +1032,15 @@ export function App() {
       )}
       {modal === 'project' && (
         <ProjectModal onClose={() => setModal(null)} onAdded={projectAdded} onError={onError} />
+      )}
+      {modal === 'model' && project && (
+        <ModelPicker
+          key={project.id}
+          projectId={project.id}
+          session={session}
+          onClose={() => setModal(null)}
+          onSave={selectModel}
+        />
       )}
       {(modal === 'search' || modal === 'reference') && data && (
         <SearchModal

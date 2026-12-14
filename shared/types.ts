@@ -1,6 +1,25 @@
 export type RunStatus = 'idle' | 'running' | 'waiting' | 'error' | 'interrupted';
 export type Theme = 'dark' | 'light' | 'system';
 export type PermissionMode = 'default' | 'bypassPermissions';
+export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export interface ModelSelection {
+  model?: string;
+  effort?: EffortLevel;
+}
+export interface ModelOption {
+  value: string;
+  resolvedModel?: string;
+  displayName: string;
+  description: string;
+  effortLevels: EffortLevel[];
+}
+export interface ModelCatalog {
+  models: ModelOption[];
+  configuredModel?: string;
+  checkedAt: string;
+  source?: 'cli' | 'provider' | 'configured';
+  warning?: string;
+}
 
 export interface Project {
   id: string;
@@ -47,6 +66,9 @@ export interface SessionSummary {
   model?: string;
   imported?: boolean;
   permissionMode?: PermissionMode;
+  modelSelection?: ModelSelection;
+  runModelSelection?: ModelSelection;
+  effort?: EffortLevel | null;
 }
 
 export interface Session extends SessionSummary {
@@ -125,6 +147,8 @@ export interface SearchResult {
 export interface DesktopAPI {
   bootstrap(): Promise<Bootstrap>;
   syncConfig(): Promise<LocalConnection>;
+  listModels(projectId: string): Promise<ModelCatalog>;
+  selectModel(sessionId: string, selection: ModelSelection): Promise<Session>;
   chooseProject(): Promise<Project | null>;
   addProject(path: string): Promise<Project>;
   newSession(projectId: string): Promise<Session>;

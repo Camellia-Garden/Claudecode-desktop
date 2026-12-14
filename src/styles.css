@@ -1195,6 +1195,81 @@ details[open] > summary .disclosure {
   border-radius: 50%;
   background: var(--green);
 }
+.model-switch {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  padding: 6px 8px;
+  min-width: 0;
+  max-width: 280px;
+  cursor: pointer;
+}
+.model-switch:hover {
+  background: var(--hover);
+}
+.model-switch > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-switch > svg {
+  flex-shrink: 0;
+}
+.model-picker {
+  display: grid;
+  gap: 16px;
+}
+.model-picker label {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+.model-picker select,
+.model-picker input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.model-current {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.model-current span,
+.model-description {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.model-description {
+  margin: 0;
+}
+.model-list-heading,
+.model-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.model-list-heading {
+  font-size: 12px;
+}
+.model-actions {
+  justify-content: flex-end;
+}
+.model-error {
+  margin: 0;
+  color: var(--red);
+  font-size: 12px;
+}
 .send-tools {
   display: flex;
   align-items: center;

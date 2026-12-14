@@ -14,7 +14,11 @@ import type {
   Session,
   HistoryEntry,
   PermissionMode,
+  ModelSelection,
+  ModelCatalog,
 } from '../shared/types.js';
+import { findModel, parseModelSelection } from '../shared/models.js';
+import { loadModelCatalog } from './models.js';
 import { Store, summarize } from './store.js';
 import { Transcript, importMessages, redactError } from './transcript.js';
 import { detectClaude } from './cli.js';
@@ -35,12 +39,17 @@ interface Pending {
 export class ClaudeRunner {
   private runs = new Map<string, Run>();
   private permissions = new Map<string, Pending>();
+  private catalogs = new Map<string, { time: number; value: ModelCatalog }>();
   cli: CliInfo = { available: false };
 
   constructor(
     private store: Store,
     private emit: (event: AppEvent) => void,
-    private services: { query: typeof query; detectClaude: typeof detectClaude } = {
+    private services: {
+      query: typeof query;
+      detectClaude: typeof detectClaude;
+      loadModelCatalog?: typeof loadModelCatalog;
+    } = {
       query,
       detectClaude,
     },
@@ -56,6 +65,46 @@ export class ClaudeRunner {
     return this.cli;
   }
 
+  invalidateModels() {
+    this.catalogs.clear();
+  }
+
+  async models(projectId: string, refresh = true) {
+    const project = this.store.project(projectId);
+    const cached = this.catalogs.get(projectId);
+    if (!refresh && cached && Date.now() - cached.time < 30_000) return cached.value;
+    const cli = await this.detect();
+    if (!cli.available || !cli.path) throw new Error(cli.error || 'Claude Code 不可用');
+    const value = await (this.services.loadModelCatalog || loadModelCatalog)(
+      project.path,
+      cli.path,
+    );
+    this.catalogs.set(projectId, { time: Date.now(), value });
+    return value;
+  }
+
+  private async validateSelection(projectId: string, value: unknown) {
+    const selection = parseModelSelection(value);
+    if (selection.effort) {
+      const catalog = await this.models(projectId, false);
+      const model = findModel(
+        catalog.models,
+        selection.model || catalog.configuredModel || 'default',
+      );
+      if (!model?.effortLevels.includes(selection.effort))
+        throw new Error('当前模型未提供这个推理档位，请重新选择模型或使用默认档位');
+    }
+    return selection;
+  }
+
+  async selectModel(id: string, value: unknown) {
+    const session = this.store.get(id);
+    const selection = await this.validateSelection(session.projectId, value);
+    session.modelSelection = selection;
+    this.publish(session);
+    return session;
+  }
+
   async start(input: { sessionId: string; text: string; referenceIds: string[] }) {
     const session = this.store.get(input.sessionId);
     if (this.runs.has(session.id)) throw new Error('这个会话正在执行，请等待完成或先停止');
@@ -68,6 +117,7 @@ export class ClaudeRunner {
       .map((id) => this.store.get(id));
     const cli = await this.detect();
     if (!cli.available || !cli.path) throw new Error(cli.error || 'Claude Code 不可用');
+    const selection = await this.validateSelection(session.projectId, session.modelSelection || {});
     // Recheck after the asynchronous CLI lookup to prevent double submissions.
     if (this.runs.has(session.id)) throw new Error('这个会话正在执行');
     const sections: string[] = [];
@@ -103,11 +153,14 @@ export class ClaudeRunner {
     session.updatedAt = new Date().toISOString();
     const permissionMode = this.store.permissionMode;
     session.permissionMode = permissionMode;
+    session.runModelSelection = structuredClone(selection);
+    delete session.model;
+    delete session.effort;
     session.status = 'running';
     const run: Run = { abort: new AbortController(), transcript: new Transcript(session) };
     this.runs.set(session.id, run);
     this.publish(session);
-    run.promise = this.execute(session, run, cli.path, prompt, permissionMode);
+    run.promise = this.execute(session, run, cli.path, prompt, permissionMode, selection);
   }
 
   private publish(session: Session) {
@@ -121,6 +174,7 @@ export class ClaudeRunner {
     executable: string,
     prompt: string,
     permissionMode: PermissionMode,
+    selection: ModelSelection,
   ) {
     let stderrTail = '';
     try {
@@ -133,6 +187,7 @@ export class ClaudeRunner {
           systemPrompt: { type: 'preset', preset: 'claude_code' },
           includePartialMessages: true,
           permissionMode,
+          ...selection,
           ...(permissionMode === 'bypassPermissions'
             ? { allowDangerouslySkipPermissions: true }
             : {}),

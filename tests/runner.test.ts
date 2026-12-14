@@ -29,6 +29,18 @@ function fixture(factory: Factory) {
         path: 'C:\\fixture\\claude.exe',
         version: 'test',
       }),
+      loadModelCatalog: async () => ({
+        checkedAt: new Date().toISOString(),
+        models: [
+          {
+            value: 'opus',
+            displayName: 'Opus',
+            description: '',
+            effortLevels: ['low', 'high', 'max'],
+          },
+          { value: 'custom', displayName: 'Custom', description: '', effortLevels: [] },
+        ],
+      }),
       query: ({ prompt, options }) => {
         const generator = factory(prompt, options || {});
         return Object.assign(generator, {
@@ -93,6 +105,55 @@ test('local CLI and model settings pass through with manual permissions by defau
   assert.equal(captured?.permissionMode, 'default');
   assert.equal(captured?.allowDangerouslySkipPermissions, undefined);
   assert.equal(context.session.cliSessionId, 'test-cli-session');
+});
+
+test('per-session model and effort are passed on resume, persist and can return to local configuration', async () => {
+  const captured: Options[] = [];
+  const context = fixture(async function* (_prompt, options) {
+    captured.push(options);
+    yield init;
+    await options.canUseTool!(
+      'Write',
+      {},
+      { signal: options.abortController!.signal, toolUseID: 'model-test' },
+    );
+    yield success;
+  });
+  context.session.cliSessionId = 'prior-cli-session';
+  await context.runner.selectModel(context.session.id, { model: 'opus', effort: 'max' });
+  assert.deepEqual(new Store(context.store.root).get(context.session.id).modelSelection, {
+    model: 'opus',
+    effort: 'max',
+  });
+  await context.runner.start({
+    sessionId: context.session.id,
+    text: 'First model',
+    referenceIds: [],
+  });
+  const permission = await context.wait((event) => event.type === 'permission');
+  await context.runner.selectModel(context.session.id, { model: 'custom' });
+  assert.deepEqual(context.session.runModelSelection, { model: 'opus', effort: 'max' });
+  assert.equal(captured[0].model, 'opus');
+  assert.equal(captured[0].effort, 'max');
+  assert.equal(captured[0].resume, 'prior-cli-session');
+  if (permission.type !== 'permission') throw Error('Missing permission');
+  context.runner.answer({ id: permission.request.id, allow: true });
+  await context.wait((event) => event.type === 'session' && event.session.status === 'idle');
+  await assert.rejects(
+    context.runner.selectModel(context.session.id, { model: 'custom', effort: 'high' }),
+    /未提供/,
+  );
+  assert.deepEqual(context.session.modelSelection, { model: 'custom' });
+  await context.runner.selectModel(context.session.id, {});
+  context.store.setPermissionMode('bypassPermissions');
+  await context.runner.start({
+    sessionId: context.session.id,
+    text: 'Use local configuration',
+    referenceIds: [],
+  });
+  await context.runner.stopAll();
+  assert.equal(captured[1].model, undefined);
+  assert.equal(captured[1].effort, undefined);
 });
 
 test('permissions wait for an answer, support denial, and remove the request after resolving', async () => {

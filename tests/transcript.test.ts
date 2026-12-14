@@ -20,6 +20,17 @@ function fixture(): Session {
 }
 const stream = (event: object) => ({ type: 'stream_event', session_id: 'cli-123', event });
 
+test('actual effort is displayed only when the CLI reports it', () => {
+  const session = fixture();
+  const transcript = new Transcript(session);
+  transcript.accept({ type: 'system', subtype: 'init', model: 'fixture' });
+  assert.equal(session.effort, undefined);
+  transcript.accept({ type: 'system', subtype: 'init', model: 'fixture', effort: 'high' });
+  assert.equal(session.effort, 'high');
+  transcript.accept({ type: 'system', subtype: 'init', model: 'fixture', effort: null });
+  assert.equal(session.effort, null);
+});
+
 test('partial thinking, text and final messages render once without duplication', () => {
   const session = fixture(),
     transcript = new Transcript(session);

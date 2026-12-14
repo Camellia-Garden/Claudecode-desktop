@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ChatMessage, MessageBlock, Session } from '../shared/types.js';
+import { effortLevels } from '../shared/models.js';
 
 type Wire = Record<string, any>;
 type StreamBlock = {
@@ -78,6 +79,8 @@ export class Transcript {
 
     if (message.type === 'system' && message.subtype === 'init') {
       this.session.model = message.model;
+      if (message.effort === null || effortLevels.includes(message.effort))
+        this.session.effort = message.effort;
     } else if (message.type === 'assistant') {
       const source = message.message?.id || message.uuid;
       if (!message.parent_tool_use_id && message.message?.model)

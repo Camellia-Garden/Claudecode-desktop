@@ -83,10 +83,13 @@ function markdown(session: Session): string {
 
 function registerIPC() {
   const syncConfig = async () => {
+    runner.invalidateModels();
     const [cli, config] = await Promise.all([runner.detect(), inspectLocalConfig()]);
     return { cli, config };
   };
   handle('app:config-sync', syncConfig);
+  handle('models:list', (id) => runner.models(textArg(id, 80)));
+  handle('session:model', (id, selection) => runner.selectModel(textArg(id, 80), selection));
   handle('app:bootstrap', async () => ({
     projects: store.projects,
     sessions: store.list(),

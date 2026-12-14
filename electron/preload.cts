@@ -4,6 +4,8 @@ import type { AppEvent, DesktopAPI } from '../shared/types.js';
 const api: DesktopAPI = {
   bootstrap: () => ipcRenderer.invoke('app:bootstrap'),
   syncConfig: () => ipcRenderer.invoke('app:config-sync'),
+  listModels: (id) => ipcRenderer.invoke('models:list', id),
+  selectModel: (id, selection) => ipcRenderer.invoke('session:model', id, selection),
   chooseProject: () => ipcRenderer.invoke('project:choose'),
   addProject: (path) => ipcRenderer.invoke('project:add', path),
   newSession: (projectId) => ipcRenderer.invoke('session:new', projectId),

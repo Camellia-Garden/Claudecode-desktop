@@ -97,7 +97,7 @@ try {
     await page.getByRole('combobox', { name: '设置权限模式' }).inputValue(),
     'bypassPermissions',
   );
-  await page.getByText('fixture-model-two', { exact: true }).waitFor();
+  await page.getByRole('dialog').getByText('fixture-model-two', { exact: true }).waitFor();
   await page.screenshot({ path: 'test-results/desktop-config-sync.png', animations: 'disabled' });
   await page.getByRole('button', { name: '关闭弹窗' }).click();
   assert.match(
